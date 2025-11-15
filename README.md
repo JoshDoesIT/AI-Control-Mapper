@@ -2,11 +2,15 @@
 
 An intelligent n8n workflow that automatically maps security controls between any two compliance frameworks or standards using AI-powered semantic similarity. The system uses vector embeddings to find the best matches between source and target framework controls, generating a comprehensive mapping report with similarity scores.
 
-## Overview
+![Framework Mapping Visualization](framework-mapping-visualization.png)
+
+*Visual representation of the AI-powered control mapping process between two frameworks*
+
+## 🌟 Overview
 
 This workflow uses Google Gemini embeddings to create vector representations of security controls, enabling semantic similarity search. Instead of simple keyword matching, the system understands the meaning and context of controls, allowing it to find related controls even when the wording differs.
 
-## Features
+## ✨ Features
 
 - **Semantic Similarity Matching**: Uses AI embeddings to find controls based on meaning, not just keywords
 - **Flexible CSV Support**: Handles various CSV formats with configurable column mappings
@@ -15,13 +19,13 @@ This workflow uses Google Gemini embeddings to create vector representations of 
 - **Threshold Filtering**: Only includes matches above your configured similarity threshold
 - **Dynamic Output**: CSV output with customizable framework names and column headers
 
-## Prerequisites
+## 📋 Prerequisites
 
 - n8n instance (self-hosted using Docker)
 - Google Gemini API key for embeddings
 - CSV files containing your source and target framework controls
 
-## Setup
+## 🚀 Setup
 
 ### 1. Set Up n8n
 
@@ -91,7 +95,7 @@ Place your CSV files in the mounted volume directory specified in your docker-co
 3. The workflow will be imported with all nodes and connections
 4. Configure the "Workflow Configuration" node with your settings (see Configuration section)
 
-## Configuration
+## ⚙️ Configuration
 
 The workflow is configured through the "Workflow Configuration" node. Update the following parameters:
 
@@ -131,7 +135,7 @@ If your CSV files use column names other than "ID" and "Description", specify th
 - **topMatchesCount** (number): Maximum number of top matches to return per source control
   - Default: `3`
 
-## How It Works
+## 🔄 How It Works
 
 ### Workflow Process
 
@@ -174,7 +178,7 @@ The output CSV contains the following columns:
 - `Similarity Score`: The similarity score (0.0 to 1.0, rounded to 4 decimal places)
 - `Rank`: The rank of this match for the source control (1 = best match)
 
-## Usage
+## 💻 Usage
 
 1. **Configure the workflow**: Update the "Workflow Configuration" node with your framework details, file paths, and column mappings
 
@@ -186,7 +190,7 @@ The output CSV contains the following columns:
 
 5. **Review results**: Check the output CSV file at the configured output path
 
-## Troubleshooting
+## 🔧 Troubleshooting
 
 ### No Matches Found
 
@@ -219,7 +223,7 @@ The output CSV contains the following columns:
 - **Adjust top matches**: Increase `topMatchesCount` if you want to see more potential matches per control
 - **Review descriptions**: Ensure control descriptions are detailed and meaningful
 
-## Customization
+## 🎨 Customization
 
 ### Modifying Similarity Threshold
 
@@ -232,7 +236,7 @@ The similarity threshold can be adjusted based on your needs:
 
 You can add custom filtering logic in the "Format Mapping Results" node to filter matches based on additional criteria (e.g., control categories, specific keywords, etc.).
 
-## Technical Details
+## 🔬 Technical Details
 
 ### Vector Embeddings
 
@@ -248,6 +252,6 @@ Similarity scores are calculated using cosine similarity between embedding vecto
 - Embeddings are generated in batches (batch size: 1500)
 - Processing is done individually for each source control to ensure the most accurate matching
 
-## License
+## 📄 License
 
 This workflow is provided as-is for use in your n8n instance.
