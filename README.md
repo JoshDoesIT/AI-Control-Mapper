@@ -4,8 +4,6 @@ An intelligent n8n workflow that automatically maps security controls between an
 
 ![Framework Mapping Visualization](framework-mapping-visualization.png)
 
-*Visual representation of the AI-powered control mapping process between two frameworks*
-
 ## 🌟 Overview
 
 This workflow uses Google Gemini embeddings to create vector representations of security controls, enabling semantic similarity search. Instead of simple keyword matching, the system understands the meaning and context of controls, allowing it to find related controls even when the wording differs.
