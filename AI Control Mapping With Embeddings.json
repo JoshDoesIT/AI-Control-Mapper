@@ -1,0 +1,772 @@
+{
+  "name": "AI Control Mapping With Embeddings",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "33c98651-2a70-4acc-8c3b-e3431b7f2eab",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        608
+      ],
+      "webhookId": "2657e701-7c8f-4001-99e9-71c308366dee"
+    },
+    {
+      "parameters": {
+        "filePath": "={{ $('Workflow Configuration').first().json.sourceCsvPath || '/data/csv/source.csv' }}"
+      },
+      "id": "2c53479e-72a8-4aa6-94f4-32c99ff2b1e3",
+      "name": "Read Source Framework CSV File",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        48,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "filePath": "={{ $('Workflow Configuration').first().json.targetCsvPath || '/data/csv/target.csv' }}"
+      },
+      "id": "345ddb63-4eb8-4f2d-bde2-5e2f18796a30",
+      "name": "Read Target Framework CSV File",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        -176,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Parse and Clean Source Framework CSV Data\n *\n * Purpose: Extracts control IDs and descriptions from source framework CSV files.\n * Handles various CSV formats with configurable column mappings.\n *\n * Input: CSV rows from \"Read Source CSV\" node\n * Output: Array of objects with { sourceControlId, description }\n *\n * Configuration:\n * - sourceIdColumn: Column name containing control IDs (default: \"ID\")\n * - sourceDescriptionColumn: Column name containing descriptions (default: \"Description\")\n */\n\nconst config = $('Workflow Configuration').first().json;\nconst idCol = (config.sourceIdColumn || 'ID').trim().toLowerCase();\nconst descCol = (config.sourceDescriptionColumn || 'Description').trim().toLowerCase();\n\nconst items = $input.all();\nconst cleanedData = [];\n\n// Helper: Normalize column names (remove BOM, trim whitespace)\nfunction normalize(name) {\n  return String(name || '').replace(/^\\ufeff/, '').trim().toLowerCase();\n}\n\n// Helper: Find column by name (case-insensitive, handles BOM)\nfunction findColumn(json, targetName) {\n  if (!targetName) return null;\n  const normalizedTarget = normalize(targetName);\n  \n  for (const key of Object.keys(json)) {\n    if (normalize(key) === normalizedTarget) {\n      return key; // Return original key to preserve case\n    }\n  }\n  return null;\n}\n\n// Helper: Check if row is a header row\nfunction isHeaderRow(id, desc) {\n  const normalizedId = normalize(id);\n  const normalizedDesc = normalize(desc);\n  return normalizedId === 'id' || normalizedId === 'control id' ||\n         normalizedDesc === 'requirement' || normalizedDesc === 'description' || normalizedDesc === 'control description';\n}\n\n// Process each CSV row\nfor (const item of items) {\n  const json = item.json;\n  \n  // Find columns using configured names\n  const idKey = findColumn(json, idCol);\n  const descKey = findColumn(json, descCol);\n  \n  if (!idKey || !descKey) continue; // Skip if columns not found\n  \n  const controlId = String(json[idKey] || '').trim();\n  const description = String(json[descKey] || '').trim();\n  \n  // Skip header rows and empty rows\n  if (isHeaderRow(controlId, description) || !description) continue;\n  \n  // Add to output\n  if (controlId && description) {\n    cleanedData.push({\n      json: {\n        sourceControlId: controlId,\n        description: description\n      }\n    });\n  }\n}\n\nreturn cleanedData;"
+      },
+      "id": "3b443b66-10da-4de6-848d-93492c168b42",
+      "name": "Parse and Clean Source Framework Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Parse and Clean Target Framework CSV Data\n *\n * Purpose: Extracts control IDs and descriptions from target framework CSV files.\n * Handles various CSV formats with configurable column mappings.\n *\n * Input: CSV rows from \"Read Target CSV\" node\n * Output: Array of objects with { targetControlId, description }\n *\n * Configuration:\n * - targetIdColumn: Column name containing control IDs (default: \"ID\")\n * - targetDescriptionColumn: Column name containing descriptions (default: \"Description\")\n */\n\nconst config = $('Workflow Configuration').first().json;\nconst idCol = (config.targetIdColumn || 'ID').trim().toLowerCase();\nconst descCol = (config.targetDescriptionColumn || 'Description').trim().toLowerCase();\n\nconst items = $input.all();\nconst cleanedControls = [];\n\n// Helper: Normalize column names (remove BOM, trim whitespace)\nfunction normalize(name) {\n  return String(name || '').replace(/^\\ufeff/, '').trim().toLowerCase();\n}\n\n// Helper: Find column by name (case-insensitive, handles BOM, special chars)\nfunction findColumn(json, targetName) {\n  if (!targetName) return null;\n  const normalizedTarget = normalize(targetName);\n  const targetWithoutSpecial = normalizedTarget.replace(/[#\\s]/g, '');\n  \n  for (const key of Object.keys(json)) {\n    const normalizedKey = normalize(key);\n    \n    // Exact match\n    if (normalizedKey === normalizedTarget) return key;\n    \n    // Match with special characters removed\n    if (normalizedKey.replace(/[#\\s]/g, '') === targetWithoutSpecial) return key;\n  }\n  return null;\n}\n\n// Helper: Check if row is a header row\nfunction isHeaderRow(id, desc) {\n  const normalizedId = normalize(id);\n  const normalizedDesc = normalize(desc);\n  return normalizedId === 'id' || normalizedId.includes('#') || normalizedId === 'control id' ||\n         normalizedDesc === 'requirement' || normalizedDesc === 'description' || normalizedDesc === 'control description';\n}\n\n// Process each CSV row\nfor (const item of items) {\n  const json = item.json;\n  \n  // Find columns using configured names\n  const idKey = findColumn(json, idCol);\n  const descKey = findColumn(json, descCol);\n  \n  if (!idKey || !descKey) continue; // Skip if columns not found\n  \n  const controlId = String(json[idKey] || '').trim();\n  const description = String(json[descKey] || '').trim();\n  \n  // Skip header rows and empty rows\n  if (isHeaderRow(controlId, description) || !description) continue;\n  \n  // Add to output\n  if (controlId && description) {\n    cleanedControls.push({\n      json: {\n        targetControlId: controlId,\n        description: description\n      }\n    });\n  }\n}\n\nreturn cleanedControls;"
+      },
+      "id": "19ad736c-9928-49b9-8232-9a22bb7f0bf2",
+      "name": "Parse and Clean Target Framework Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "target_framework_controls"
+        },
+        "embeddingBatchSize": 1500,
+        "clearStore": true
+      },
+      "id": "9caf6760-7753-49b2-a391-2c461010f424",
+      "name": "Insert Target Framework Controls to Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        496,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.description }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "targetControlId",
+                "value": "={{ $json.targetControlId }}"
+              },
+              {
+                "name": "description",
+                "value": "={{ $json.description }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "f7e675f6-a9b2-48be-a214-b8c1d3911443",
+      "name": "Target Framework Document Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        816
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "db83f933-8278-4997-a9af-ce16da0fd80c",
+      "name": "Merge - Wait for Vector Store",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        848,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Filter Source Framework Requirements\n *\n * Purpose: Filters out non-source framework items from the merged data stream.\n * The Merge node combines source framework data with the vector store completion\n * signal, so this filter ensures only actual source requirements proceed to the loop.\n *\n * Input: Mixed items from Merge node (source requirements + completion signals)\n * Output: Array containing only source framework requirements\n *\n * Filter Criteria:\n * - Must have sourceControlId (non-empty)\n * - Must have description (non-empty)\n */\n\nconst items = $input.all();\n\n// Filter to only include items with both sourceControlId and description\nconst sourceRequirements = items.filter(item => {\n  const json = item.json;\n  return json.sourceControlId && json.description;\n});\n\nreturn sourceRequirements;"
+      },
+      "id": "f7fc902e-1fbb-4a76-b932-5fe640bc7d42",
+      "name": "Filter Source Framework Requirements",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "target_framework_controls"
+        },
+        "prompt": "={{ $json.description || '' }}",
+        "topK": "={{ $('Workflow Configuration').first().json.topMatchesCount || 10 }}"
+      },
+      "id": "72804936-0911-4f02-b2d5-5223007ff858",
+      "name": "Query Vector Store for Matches",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        1520,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "/**\n * Format Mapping Results\n *\n * Purpose: Formats vector store query results into structured mapping objects.\n * Combines source framework control data with matched target framework controls\n * and filters by similarity threshold.\n *\n * Input: Query results from \"Query Vector Store for Matches\" node\n *   Structure: { document: { pageContent, metadata: { targetControlId, description } }, score }\n * Output: Formatted mapping object or empty object if below threshold\n *\n * Configuration:\n * - similarityThreshold: Minimum similarity score to include (default: 0.7)\n */\n\nconst currentItem = $input.item;\nconst result = currentItem.json;\n\n// Get source requirement from Filter node\nlet sourceControlId = 'Unknown';\nlet sourceDescription = '';\n\ntry {\n  const filterNode = $('Filter Source Framework Requirements');\n  if (filterNode?.item?.json) {\n    const sourceReq = filterNode.item.json;\n    if (sourceReq.sourceControlId && sourceReq.description) {\n      sourceControlId = sourceReq.sourceControlId;\n      sourceDescription = sourceReq.description;\n    }\n  }\n} catch (e) {\n  // Use defaults\n}\n\n// Get similarity threshold from config\nconst configNode = $('Workflow Configuration');\nlet similarityThreshold = 0.7;\n\nif (configNode && Object.prototype.hasOwnProperty.call(configNode, 'first')) {\n  const firstMethod = Object.getOwnPropertyDescriptor(configNode, 'first')?.value;\n  if (typeof firstMethod === 'function') {\n    const firstItem = firstMethod.call(configNode);\n    if (firstItem?.json?.similarityThreshold) {\n      similarityThreshold = firstItem.json.similarityThreshold;\n    }\n  }\n}\n\n// Extract target control data from query result\nconst document = result.document || {};\nconst metadata = document.metadata || {};\nconst targetControlId = (metadata.targetControlId || result.targetControlId || 'Unknown').toString().trim();\nconst targetDescription = metadata.description || document.pageContent || '';\nconst pageContent = document.pageContent || '';\n\n// Extract similarity score and round to 4 decimal places\nconst rawScore = result.score || result.similarity;\nconst similarityScore = rawScore ? Math.round(rawScore * 10000) / 10000 : rawScore;\n\n// Only return formatted result if score meets threshold\nif (similarityScore !== undefined && similarityScore !== null && similarityScore >= similarityThreshold) {\n  return {\n    json: {\n      sourceControlId: sourceControlId,\n      sourceDescription: sourceDescription,\n      targetControlId: targetControlId,\n      targetDescription: targetDescription,\n      similarityScore: similarityScore,\n      rank: 1, // Will be updated by aggregation node\n      sourceFullText: `${sourceControlId}: ${sourceDescription}`,\n      targetFullText: pageContent\n    }\n  };\n}\n\n// Return empty object for below-threshold results (Filter node will remove these)\nreturn { json: {} };"
+      },
+      "id": "ef940f3d-566a-48d4-89c1-530be9c3b51b",
+      "name": "Format Mapping Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "mappings",
+        "options": {}
+      },
+      "id": "298ed53c-c289-4db7-ba57-46d1f1954f9c",
+      "name": "Aggregate All Mappings",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        272,
+        352
+      ],
+      "id": "22d1a215-f9b7-42e0-9762-9e41516a1465",
+      "name": "Read Source CSV"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        48,
+        656
+      ],
+      "id": "1ba7c1ad-b0f2-4dfe-896c-e1128c9da7db",
+      "name": "Read Target CSV"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1296,
+        608
+      ],
+      "id": "ab33a34d-445b-4579-bfb5-4d6d23270b8c",
+      "name": "Loop Source Framework Requirements"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bb5bc583-f48e-4074-97fb-a78a33ab4dd7",
+              "leftValue": "={{ Object.keys($json).length > 0 && !!$json.sourceControlId }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1808,
+        352
+      ],
+      "id": "61a1df83-4c7c-461f-a464-962307a103f6",
+      "name": "Filter"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        496,
+        816
+      ],
+      "id": "a2a96f72-fb09-49b7-afd6-4ed92c3c04dd",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vIkrMYO3fB78LpJt",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        816
+      ],
+      "id": "d2c1745f-4186-4121-818a-eac50d008a95",
+      "name": "Embeddings Google Gemini1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vIkrMYO3fB78LpJt",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Prepare CSV Data\n *\n * Purpose: Prepares aggregated mapping results for CSV export.\n * Formats data, ranks matches by similarity score, and creates CSV rows with dynamic headers.\n *\n * Input: Aggregated mappings from \"Aggregate All Mappings\" node\n *   Structure: { mappings: [{ sourceControlId, sourceDescription, targetControlId, targetDescription, similarityScore, rank, ... }] }\n * Output: Array of CSV row objects ready for conversion\n *\n * Features:\n * - Dynamic Headers: Uses framework names from configuration\n * - Ranking: Ranks matches by similarity score (highest first)\n */\n\nconst config = $('Workflow Configuration').first().json;\nconst sourceFrameworkName = config.sourceFrameworkName || 'Source';\nconst targetFrameworkName = config.targetFrameworkName || 'Target';\n\nconst aggregated = $input.first().json;\nconst mappings = aggregated.mappings || [];\n\n// Filter out empty objects\nconst validMappings = mappings.filter(m => m && Object.keys(m).length > 0 && m.sourceControlId);\n\n// Group mappings by source control ID using Map\nconst groupedBySource = new Map();\nfor (const m of validMappings) {\n  const sourceId = String(m.sourceControlId || '');\n  if (!groupedBySource.has(sourceId)) {\n    groupedBySource.set(sourceId, []);\n  }\n  groupedBySource.get(sourceId).push(m);\n}\n\n// Sort each group by similarity score (highest first) and assign ranks\nconst rankedMappings = [];\nfor (const [, group] of groupedBySource) {\n  // Sort by similarity score descending\n  group.sort((a, b) => (b.similarityScore || 0) - (a.similarityScore || 0));\n  // Assign ranks (1 = best match, 2 = second best, etc.)\n  for (let index = 0; index < group.length; index++) {\n    const m = group[index];\n    m.rank = index + 1;\n    rankedMappings.push(m);\n  }\n}\n\n// Prepare CSV rows (similarity score is already rounded in Format Mapping Results)\nconst csvRows = rankedMappings.map(m => ({\n  json: {\n    [`${sourceFrameworkName} Control ID`]: m.sourceControlId || '',\n    [`${sourceFrameworkName} Description`]: m.sourceDescription || '',\n    [`${targetFrameworkName} Control ID`]: m.targetControlId || '',\n    [`${targetFrameworkName} Description`]: m.targetDescription || '',\n    'Similarity Score': m.similarityScore || '',\n    'Rank': m.rank || ''\n  }\n}));\n\n// Return CSV rows or a message if no mappings found\nreturn csvRows.length > 0 ? csvRows : [{ json: { 'Message': 'No mappings found' } }];"
+      },
+      "id": "9c4f856f-01d7-44a4-9a62-5575d3375444",
+      "name": "Prepare CSV Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toFile",
+        "fileFormat": "csv",
+        "options": {
+          "fileName": "={{ $('Workflow Configuration').first().json.sourceFrameworkName || 'Source' }}_to_{{ $('Workflow Configuration').first().json.targetFrameworkName || 'Target' }}_Mappings.csv",
+          "headerRow": true
+        }
+      },
+      "id": "2915adce-5f6f-4d5e-a044-3ed8750ac936",
+      "name": "Convert to CSV",
+      "type": "n8n-nodes-base.spreadsheetFile",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "={{ $('Workflow Configuration').first().json.outputCsvPath || '/data/csv/mappings.csv' }}",
+        "options": {}
+      },
+      "id": "d37c5cd4-abb3-4815-9f56-574412553b37",
+      "name": "Write CSV File",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        2704,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# AI Control Mapping with Embeddings\n\nThis n8n workflow template creates an intelligent control mapping system that automatically maps security controls between any two compliance frameworks or standards using AI-powered semantic similarity. The system uses vector embeddings to find the best matches between source and target framework controls, generating a comprehensive mapping report with similarity scores.",
+        "height": 184,
+        "width": 640
+      },
+      "id": "989412d9-3583-4d32-aea3-0aa3daac85be",
+      "name": "Documentation - Title",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1312,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Configure Your Frameworks\n\n**Set Up Workflow Configuration**\n\nConfigure the workflow to work with any two security frameworks:\n\n• **Source Framework**: The framework you're mapping FROM (e.g., PCI DSS, NIST, ISO 27001)\n• **Target Framework**: The framework you're mapping TO (e.g., SCF, CIS Controls, SOC 2)\n• **CSV File Paths**: Paths to your source and target framework CSV files\n• **Column Mappings**: Specify which columns contain Control IDs and Descriptions\n• **Matching Settings**: Configure similarity threshold and number of top matches\n\n**Example Configuration:**\n- Source Framework: PCI DSS\n- Target Framework: SCF\n- Source ID Column: \"ID\"\n- Source Description Column: \"Requirement\"\n- Target ID Column: \"SCF #\"\n- Target Description Column: \"Secure Controls Framework (SCF) Control Description\"",
+        "height": 412,
+        "width": 644
+      },
+      "id": "11c3780b-4263-412a-9171-7644f2fa07b4",
+      "name": "Documentation - Section 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1312,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Prepare Your CSV Files\n\n**Read and Parse Framework Data**\n\n**CSV File Requirements:**\n• First row must contain column headers\n• Control IDs in one column (e.g., \"Control ID\")\n• Descriptions in another column (e.g., \"Control Description\")\n• Files should be placed in `/data/csv/` directory (or configured path)\n• Supports various CSV formats with flexible column detection\n\n**What Happens:**\n1. **Read Source CSV**: Loads your source framework controls\n2. **Read Target CSV**: Loads your target framework controls\n3. **Parse and Clean**: Extracts control IDs and descriptions",
+        "height": 334,
+        "width": 500
+      },
+      "id": "31146625-17d4-4865-9a25-8a60edb86ff7",
+      "name": "Documentation - Section 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        96,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Build Vector Store\n\n**Create Searchable Embeddings**\n\n**Set Up Google Gemini Embeddings:**\n1. Visit [Google Cloud](https://console.cloud.google.com/apis/api/generativelanguage.googleapis.com)\n2. Create an API key for Generative Language API\n3. Add the key to your Google Gemini credentials in n8n\n---\n**What Happens:**\n1. **Document Loader**: Prepares target framework controls as searchable documents\n2. **Generate Embeddings**: Uses Google Gemini to create vector embeddings for each target control\n3. **Insert to Vector Store**: Stores all target controls in a searchable vector database\n\n**Why Vector Store?**\n• Enables semantic similarity search (finds meaning, not just keywords)\n• Handles variations in wording and phrasing\n• Finds related controls even when exact text doesn't match\n• Much faster than comparing every individual control manually",
+        "height": 414,
+        "width": 692
+      },
+      "id": "ab7df5c0-fb9f-4daa-bf58-ff8ca51411a4",
+      "name": "Documentation - Section 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        272,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id-1",
+              "name": "topMatchesCount",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "id-2",
+              "name": "similarityThreshold",
+              "value": 0.7,
+              "type": "number"
+            },
+            {
+              "id": "id-3",
+              "name": "sourceFrameworkName",
+              "value": "PCI DSS v4.0.1",
+              "type": "string"
+            },
+            {
+              "id": "id-4",
+              "name": "targetFrameworkName",
+              "value": "SCF 2025.3.1",
+              "type": "string"
+            },
+            {
+              "id": "id-5",
+              "name": "sourceCsvPath",
+              "value": "/data/csv/PCI DSS v4.0.1 - Requirements Only.csv",
+              "type": "string"
+            },
+            {
+              "id": "id-6",
+              "name": "targetCsvPath",
+              "value": "/data/csv/SCF 2025.3.1 - Controls Only.csv",
+              "type": "string"
+            },
+            {
+              "id": "id-7",
+              "name": "sourceIdColumn",
+              "value": "ID",
+              "type": "string"
+            },
+            {
+              "id": "id-8",
+              "name": "sourceDescriptionColumn",
+              "value": "Description",
+              "type": "string"
+            },
+            {
+              "id": "id-9",
+              "name": "targetIdColumn",
+              "value": "ID",
+              "type": "string"
+            },
+            {
+              "id": "id-10",
+              "name": "targetDescriptionColumn",
+              "value": "Description",
+              "type": "string"
+            },
+            {
+              "id": "id-11",
+              "name": "outputCsvPath",
+              "value": "/data/csv/Framework_Mappings.csv",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1f8fc31-525a-4d91-bbec-2d0cc4d8b76a",
+      "name": "Workflow Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -400,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Find Best Matches\n\n**Query and Map Controls**\n\n**What Happens:**\n1. **Loop Through Source Controls**: Processes each source framework requirement one at a time\n2. **Query Vector Store**: Uses AI embeddings to find the most similar target controls\n3. **Calculate Similarity Scores**: Each match gets a score from 0.0 to 1.0 (higher = more similar)\n4. **Filter by Threshold**: Only includes matches above your configured similarity threshold\n5. **Format Results**: Combines source and target control information with scores\n\n**Top Matches:**\n• Configure how many top matches to return (default: 3)\n• Each source control can map to multiple target controls\n• Results ranked by similarity score (best match first)",
+        "height": 336,
+        "width": 676
+      },
+      "id": "790ad7c9-44b0-4a37-be1f-a8c5affeba39",
+      "name": "Documentation - Section 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Having Issues or Want to Customize?\n\n**Common Customizations:**\n• Modify CSV column mappings for different file formats\n• Adjust similarity threshold for stricter/looser matches\n• Change number of top matches returned\n• Add filtering logic for specific control types\n\n**Troubleshooting:**\n• Ensure CSV files are in the correct directory with matching names\n• Verify column names match your configuration\n• Check that Google Generative Language API key is valid\n• Review similarity scores - lower scores may need threshold adjustment",
+        "height": 280,
+        "width": 512
+      },
+      "id": "ad42b987-ef91-4054-845e-9803007d25dd",
+      "name": "Documentation - Help",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2912,
+        272
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Source Framework CSV File": {
+      "main": [
+        [
+          {
+            "node": "Read Source CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Target Framework CSV File": {
+      "main": [
+        [
+          {
+            "node": "Read Target CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target Framework Document Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Insert Target Framework Controls to Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and Clean Source Framework Data": {
+      "main": [
+        [
+          {
+            "node": "Merge - Wait for Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Target Framework Controls to Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Merge - Wait for Vector Store",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge - Wait for Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Filter Source Framework Requirements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Source Framework Requirements": {
+      "main": [
+        [
+          {
+            "node": "Loop Source Framework Requirements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Mapping Results": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate All Mappings": {
+      "main": [
+        [
+          {
+            "node": "Prepare CSV Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and Clean Target Framework Data": {
+      "main": [
+        [
+          {
+            "node": "Insert Target Framework Controls to Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Source CSV": {
+      "main": [
+        [
+          {
+            "node": "Parse and Clean Source Framework Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Target CSV": {
+      "main": [
+        [
+          {
+            "node": "Parse and Clean Target Framework Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Source Framework Requirements": {
+      "main": [
+        [
+          {
+            "node": "Format Mapping Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Query Vector Store for Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Aggregate All Mappings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Insert Target Framework Controls to Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Query Vector Store for Matches",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare CSV Data": {
+      "main": [
+        [
+          {
+            "node": "Convert to CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to CSV": {
+      "main": [
+        [
+          {
+            "node": "Write CSV File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Vector Store for Matches": {
+      "main": [
+        [
+          {
+            "node": "Loop Source Framework Requirements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Configuration": {
+      "main": [
+        [
+          {
+            "node": "Read Target Framework CSV File",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Source Framework CSV File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "fbf1f2cd-0e5f-4c07-b091-580b2d90d764",
+  "meta": {
+    "instanceId": "ef991a9f145c699522102d45e63141b66b489b151bdd7bb358425b4e0be3b4d2"
+  },
+  "id": "WGxqtVtpTIQ1NPzs",
+  "tags": []
+}
